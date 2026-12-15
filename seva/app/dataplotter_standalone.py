@@ -152,6 +152,19 @@ def DataProcessingGUI(master=None):
         're(z)': 'Z Real',
         'z imaginary': 'Z Imaginary',
         'im(z)': 'Z Imaginary',
+
+        # pyBEEP-SGP-fork (rail2s) bench-script CSV headers
+        'time_s': 'Time',
+        'estimated_v': 'Voltage',
+        'estimated_ma': 'Current',  # milliamps; scaled to A below, like the rest of this module expects
+    }
+
+    # Source headers (lowercased, pre-rename) that need a numeric scale
+    # applied right after renaming. Only pyBEEP-SGP-fork's estimated_mA
+    # needs this so far -- every other recognized header above is already
+    # in the units this module assumes (seconds, volts, amps).
+    UNIT_SCALE_ON_RENAME = {
+        'estimated_ma': 1.0 / 1000.0,
     }
 
     # Required for the main CV plotting/integration features
@@ -182,15 +195,22 @@ def DataProcessingGUI(master=None):
 
         # Case-insensitive mapping
         lower_map = {k.lower(): v for k, v in CSV_COLUMN_MAPPER.items()}
+        scale_map = {k.lower(): v for k, v in UNIT_SCALE_ON_RENAME.items()}
         rename_dict = {}
+        scale_targets = {}  # target column -> scale factor, applied after rename
         for c in df_local.columns:
             key = c.strip().lower()
             if key in lower_map:
                 target = lower_map[key]
                 if target not in df_local.columns:
                     rename_dict[c] = target
+                if key in scale_map:
+                    scale_targets[target] = scale_map[key]
         if rename_dict:
             df_local.rename(columns=rename_dict, inplace=True)
+        for col, factor in scale_targets.items():
+            if col in df_local.columns:
+                df_local[col] = pd.to_numeric(df_local[col], errors='coerce') * factor
 
         # Coerce numeric for known numeric columns if present
         numeric_candidates = [
